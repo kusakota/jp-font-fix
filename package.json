@@ -1,0 +1,14 @@
+{
+  "name": "jp-font-fix",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chrome extension that replaces Chinese fallback fonts with Japanese fonts",
+  "scripts": {
+    "test": "node tests/run.js",
+    "zip": "zip -r jp-font-fix.zip manifest.json src popup icons -x '*.DS_Store'"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  },
+  "license": "MIT"
+}

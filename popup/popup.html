@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>JP Font Fix</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="head">
+    <img src="../icons/icon32.png" alt="" width="24" height="24">
+    <h1>JP Font Fix</h1>
+    <label class="switch" title="拡張機能の有効 / 無効">
+      <input type="checkbox" id="enabled">
+      <span class="track"><span class="thumb"></span></span>
+    </label>
+  </header>
+
+  <section class="card" id="siteCard">
+    <div class="row between">
+      <span class="label">このサイト</span>
+      <span class="host" id="host">—</span>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="このサイトの設定">
+      <label><input type="radio" name="site" value="default"><span>既定</span></label>
+      <label><input type="radio" name="site" value="always"><span>常に日本語</span></label>
+      <label><input type="radio" name="site" value="off"><span>無効</span></label>
+    </div>
+    <p class="status" id="status">状態を取得中…</p>
+  </section>
+
+  <section class="card">
+    <span class="label">判定モード（既定）</span>
+    <div class="seg" role="radiogroup" aria-label="判定モード">
+      <label><input type="radio" name="mode" value="auto"><span>自動</span></label>
+      <label><input type="radio" name="mode" value="always"><span>すべての漢字</span></label>
+    </div>
+    <p class="hint" id="modeHint"></p>
+  </section>
+
+  <section class="card">
+    <span class="label">使用するフォント</span>
+    <div class="seg" role="radiogroup" aria-label="フォントの優先順位">
+      <label><input type="radio" name="pref" value="noto"><span>Noto 優先</span></label>
+      <label><input type="radio" name="pref" value="system"><span>OS 標準優先</span></label>
+    </div>
+    <dl class="detected">
+      <dt>ゴシック</dt><dd id="detSans">…</dd>
+      <dt>明朝</dt><dd id="detSerif">…</dd>
+    </dl>
+    <details>
+      <summary>カスタムフォント</summary>
+      <p class="hint">フォントのフルネームまたは PostScript 名をカンマ区切りで指定すると最優先で使います。</p>
+      <label class="field">ゴシック
+        <input type="text" id="customSans" placeholder="例: BIZ UDPGothic, NotoSansJP-Regular" spellcheck="false">
+      </label>
+      <label class="field">明朝
+        <input type="text" id="customSerif" placeholder="例: Yu Mincho Regular" spellcheck="false">
+      </label>
+    </details>
+  </section>
+
+  <section class="card">
+    <label class="check">
+      <input type="checkbox" id="setLang">
+      <span>置き換えた要素に <code>lang="ja"</code> を付ける</span>
+    </label>
+    <label class="check">
+      <input type="checkbox" id="overrideJapaneseFonts">
+      <span>サイトが日本語フォントを指定していても上書きする</span>
+    </label>
+  </section>
+
+  <footer class="foot">
+    <span>設定の変更は開いているページにすぐ反映されます</span>
+  </footer>
+
+  <script src="../src/settings.js"></script>
+  <script src="../src/fonts.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

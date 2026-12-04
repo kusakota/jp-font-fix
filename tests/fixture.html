@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>JP Font Fix fixture</title>
+<style>
+  body { font-family: "DejaVu Sans", "WenQuanYi Zen Hei", sans-serif; }
+  .zh { font-family: "Microsoft YaHei", "WenQuanYi Zen Hei", sans-serif; }
+  .ja-site { font-family: "IPAPGothic", sans-serif; }
+</style>
+</head>
+<body>
+  <p id="ja" lang="zh-CN">これは日本語の文章です。漢字も含みます。</p>
+  <p id="zh" class="zh">这是中文句子，不应该被替换。</p>
+  <p id="mixed">Hello 日本語のテキスト world</p>
+  <p id="bold" lang="zh-CN"><b id="boldInner">太字のテキスト</b></p>
+  <p id="already" class="ja-site">サイトが日本語フォントを指定済み</p>
+  <div id="dyn"></div>
+  <script>
+    setTimeout(() => {
+      const li = document.createElement("p");
+      li.id = 'dynItem';
+      li.className = 'zh';
+      li.textContent = '後から追加された日本語です';
+      document.getElementById('dyn').appendChild(li);
+    }, 300);
+  </script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Translated page fixture</title>
+<style>
+  /* A typical international site: Latin fonts first, then Chinese fonts */
+  body { font-family: "DejaVu Sans", "PingFang SC", "Microsoft YaHei", "WenQuanYi Zen Hei", sans-serif; }
+  h2 { font-family: "DejaVu Serif", "Songti SC", "WenQuanYi Zen Hei", serif; }
+  .generic { font-family: sans-serif; }
+</style>
+</head>
+<body>
+  <h1 id="title">Overview</h1>
+  <p id="body1">Welcome to our documentation. This page explains how to get started.</p>
+  <h2 id="serifHead">Getting started</h2>
+  <p id="generic" class="generic">Install the package and run the setup command.</p>
+  <script>
+    // Simulates what Chrome's built-in translation does to the DOM.
+    const T = {
+      title: '概要',
+      body1: 'ドキュメントへようこそ。このページでは使い方を説明します。',
+      serifHead: 'はじめに',
+      generic: 'パッケージをインストールして、セットアップコマンドを実行します。'
+    };
+    window.translate = () => {
+      for (const [id, text] of Object.entries(T)) {
+        const el = document.getElementById(id);
+        const outer = document.createElement('font');
+        outer.style.verticalAlign = 'inherit';
+        const inner = document.createElement('font');
+        inner.style.verticalAlign = 'inherit';
+        inner.textContent = text;
+        outer.appendChild(inner);
+        el.replaceChildren(outer);
+      }
+      document.documentElement.lang = 'ja';
+      document.documentElement.className = 'translated-ltr';
+    };
+  </script>
+</body>
+</html>
