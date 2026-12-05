@@ -16,6 +16,18 @@
   <p id="bold" lang="zh-CN"><b id="boldInner">太字のテキスト</b></p>
   <p id="already" class="ja-site">サイトが日本語フォントを指定済み</p>
   <div id="dyn"></div>
+  <form id="form" onsubmit="return false">
+    <input id="fieldText" class="zh" type="text" value="日本語の入力です">
+    <input id="fieldTyped" class="zh" type="text">
+    <input id="fieldEmailPh" class="zh" type="email" placeholder="メールアドレス">
+    <input id="fieldEmail" class="zh" type="email" value="テスト@example.com">
+    <input id="fieldPassword" class="zh" type="password" value="ひみつのあいことば">
+    <input id="fieldPwTyped" class="zh" type="password">
+    <input id="fieldToggle" class="zh" type="password" value="ひみつのあいことば">
+    <input id="fieldOtp" class="zh" type="text" autocomplete="one-time-code" value="かくにんコード">
+    <input id="fieldCard" class="zh" type="text" autocomplete="billing cc-name" value="ヤマダ タロウ">
+    <textarea id="fieldOtpArea" class="zh" autocomplete="one-time-code">かくにんコード</textarea>
+  </form>
   <script>
     setTimeout(() => {
       const li = document.createElement("p");
@@ -24,6 +36,18 @@
       li.textContent = '後から追加された日本語です';
       document.getElementById('dyn').appendChild(li);
     }, 300);
+    // Simulate typing, and a "show password" toggle.
+    setTimeout(() => {
+      const type = (id, value) => {
+        const el = document.getElementById(id);
+        el.value = value;
+        el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      };
+      type('fieldTyped', '入力された日本語');
+      type('fieldPwTyped', 'ひみつのあいことば');
+      document.getElementById('fieldToggle').type = 'text';
+      type('fieldToggle', 'ひみつのあいことば');
+    }, 500);
   </script>
 </body>
 </html>

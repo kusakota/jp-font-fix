@@ -61,6 +61,27 @@ const jaOnly = (f) => JA.test(f) && !ZH.test(f);
     ['#dynItem', jaOnly, 'dynamically added element']
   ]);
 
+  // Form fields: checked through the data-jpff marker (does not depend on installed fonts).
+  console.log('\n== fixture.html form fields');
+  const fieldMarks = await p1.evaluate(() => Object.fromEntries(
+    [...document.querySelectorAll('#form input, #form textarea')].map((e) => [e.id, e.hasAttribute('data-jpff')])));
+  for (const [id, expected, desc] of [
+    ['fieldText', true, 'text field with a Japanese value'],
+    ['fieldTyped', true, 'Japanese typed into a text field'],
+    ['fieldEmailPh', true, 'email field with a Japanese placeholder'],
+    ['fieldEmail', false, 'email field value is not read'],
+    ['fieldPassword', false, 'password field is excluded'],
+    ['fieldPwTyped', false, 'typing into a password field is ignored'],
+    ['fieldToggle', false, 'password field switched to type=text stays excluded'],
+    ['fieldOtp', false, 'autocomplete=one-time-code is excluded'],
+    ['fieldCard', false, 'autocomplete=cc-* is excluded'],
+    ['fieldOtpArea', false, 'textarea with autocomplete=one-time-code is excluded']
+  ]) {
+    const pass = fieldMarks[id] === expected;
+    if (!pass) failed++;
+    console.log(`${pass ? 'PASS' : 'FAIL'}  #${id.padEnd(23)} ${desc} (marked: ${fieldMarks[id]})`);
+  }
+
   // 2. Page "translated" into Japanese by Chrome
   const p2 = await ctx.newPage();
   await p2.goto(`${base}/translated.html`);

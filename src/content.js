@@ -33,6 +33,11 @@
   const PAGE_JA_RATIO = 0.2;
   const PENDING_LIMIT = 20000;
   const OBSERVE_OPTS = { childList: true, subtree: true, characterData: true };
+  // Input types whose typed value may be checked for kana. Other types (email, tel,
+  // url, number, ...) only have their placeholder checked.
+  const TEXT_INPUT_TYPES = new Set(['text', 'search']);
+  // autocomplete tokens of fields holding credentials, payment data or one-time codes.
+  const SENSITIVE_AUTOCOMPLETE_RE = /(?:^|\s)(?:current-password|new-password|one-time-code|cc-[a-z-]+)(?:\s|$)/i;
 
   let settings = null;
   let mode = 'off';
@@ -48,6 +53,9 @@
   let pending = new Set(); // elements with Han-only text, waiting for a page-level decision
   let targets = new Set(); // elements to fix in the current batch
   const originals = new WeakMap();
+  // Fields once seen as sensitive stay excluded, e.g. after a "show password"
+  // toggle switches type="password" to type="text".
+  const sensitiveFields = new WeakSet();
 
   // ---- helpers ---------------------------------------------------------------
 
@@ -201,13 +209,27 @@
   function considerTextNode(node) {
     const el = node.parentElement;
     if (!el || SKIP_TAGS.has(el.tagName)) return;
+    // A <textarea>'s text is its default value: let the field rules decide.
+    if (el.tagName === 'TEXTAREA') return considerField(el);
     considerText(node.nodeValue, el);
   }
 
+  function isSensitiveField(el) {
+    if (sensitiveFields.has(el)) return true;
+    const sensitive = (el.tagName === 'INPUT' && (el.type === 'password' || el.type === 'hidden'))
+      || SENSITIVE_AUTOCOMPLETE_RE.test(el.getAttribute('autocomplete') || '');
+    if (sensitive) sensitiveFields.add(el);
+    return sensitive;
+  }
+
+  // The value is only tested for kana / Han characters in memory, never stored or sent.
   function considerField(el) {
     const tag = el.tagName;
     if (tag !== 'INPUT' && tag !== 'TEXTAREA') return;
-    const text = `${el.value || ''} ${el.placeholder || ''}`;
+    // Password, payment and one-time-code fields are never read nor modified.
+    if (isSensitiveField(el)) return;
+    const readValue = tag === 'TEXTAREA' || TEXT_INPUT_TYPES.has(el.type);
+    const text = `${readValue ? el.value || '' : ''} ${el.placeholder || ''}`;
     considerText(text, el);
   }
 
