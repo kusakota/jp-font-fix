@@ -48,6 +48,18 @@ const jaOnly = (f) => JA.test(f) && !ZH.test(f);
     await cdp.detach();
   }
 
+  // Markers exercise the content script without requiring specific platform fonts.
+  async function checkMarks(page, label, checks) {
+    const marks = await page.evaluate((ids) => Object.fromEntries(ids.map((id) =>
+      [id, document.getElementById(id)?.hasAttribute('data-jpff')])), checks.map(([id]) => id));
+    console.log(`\n== ${label}`);
+    for (const [id, expected, desc] of checks) {
+      const pass = marks[id] === expected;
+      if (!pass) failed++;
+      console.log(`${pass ? 'PASS' : 'FAIL'}  #${id.padEnd(23)} ${desc} (marked: ${marks[id]})`);
+    }
+  }
+
   // 1. Mixed page (auto mode)
   const p1 = await ctx.newPage();
   await p1.goto(`${base}/fixture.html`);
@@ -61,11 +73,7 @@ const jaOnly = (f) => JA.test(f) && !ZH.test(f);
     ['#dynItem', jaOnly, 'dynamically added element']
   ]);
 
-  // Form fields: checked through the data-jpff marker (does not depend on installed fonts).
-  console.log('\n== fixture.html form fields');
-  const fieldMarks = await p1.evaluate(() => Object.fromEntries(
-    [...document.querySelectorAll('#form input, #form textarea')].map((e) => [e.id, e.hasAttribute('data-jpff')])));
-  for (const [id, expected, desc] of [
+  await checkMarks(p1, 'fixture.html form fields', [
     ['fieldText', true, 'text field with a Japanese value'],
     ['fieldTyped', true, 'Japanese typed into a text field'],
     ['fieldEmailPh', true, 'email field with a Japanese placeholder'],
@@ -76,11 +84,7 @@ const jaOnly = (f) => JA.test(f) && !ZH.test(f);
     ['fieldOtp', false, 'autocomplete=one-time-code is excluded'],
     ['fieldCard', false, 'autocomplete=cc-* is excluded'],
     ['fieldOtpArea', false, 'textarea with autocomplete=one-time-code is excluded']
-  ]) {
-    const pass = fieldMarks[id] === expected;
-    if (!pass) failed++;
-    console.log(`${pass ? 'PASS' : 'FAIL'}  #${id.padEnd(23)} ${desc} (marked: ${fieldMarks[id]})`);
-  }
+  ]);
 
   // 2. Page "translated" into Japanese by Chrome
   const p2 = await ctx.newPage();
@@ -97,6 +101,69 @@ const jaOnly = (f) => JA.test(f) && !ZH.test(f);
   const marked = await p2.evaluate(() => [...document.querySelectorAll('[data-jpff]')]
     .map((e) => `${e.closest('[id]').id} ${e.tagName} [${e.getAttribute('data-jpff')}] ${e.style.fontFamily}`));
   console.log('\nmarked on translated page:\n  ' + marked.join('\n  '));
+
+  // 3. Form privacy and language detection on a page with fewer than 20 kana.
+  const p3 = await ctx.newPage();
+  await p3.goto(`${base}/privacy.html`);
+  await p3.locator('#ready[data-jpff]').waitFor();
+  await p3.evaluate(() => document.body.append(document.getElementById('contextCases').content.cloneNode(true)));
+  await p3.locator('#placeholder[data-jpff]').waitFor();
+  await checkMarks(p3, 'privacy.html block and page language', [
+    ['sensitiveDefault', false, 'sensitive textarea is excluded'],
+    ['sensitiveNeighbor', false, 'sensitive default text does not contribute kana to the parent label'],
+    ['publicNeighbor', true, 'ordinary text still contributes kana to the parent label'],
+    ['independentHan', false, 'textarea placeholder does not count twice toward page language']
+  ]);
+
+  await p3.evaluate(() => document.body.append(document.getElementById('mutationCases').content.cloneNode(true)));
+  await p3.locator('#becomesPassword[data-jpff]').waitFor();
+  await p3.evaluate(() => {
+    document.getElementById('becomesPassword').type = 'password';
+    document.getElementById('pendingPassword').type = 'password';
+    document.getElementById('revealedPassword').type = 'password';
+  });
+  await p3.evaluate(() => {
+    const type = (field) => {
+      field.value = 'かな';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const revealed = document.getElementById('revealedPassword');
+    revealed.type = 'text';
+    type(revealed);
+
+    const transient = document.getElementById('temporaryPassword');
+    transient.type = 'password';
+    transient.type = 'text';
+    type(transient);
+
+    const otp = document.getElementById('temporaryOtp');
+    otp.autocomplete = 'section-test one-time-code';
+    otp.removeAttribute('autocomplete');
+    type(otp);
+
+    document.getElementById('updatedDefault').firstChild.data = 'かな';
+    document.getElementById('updatedChild').textContent = 'かな';
+
+    const japanese = document.createElement('p');
+    japanese.textContent = 'あいうえおかきくけこさしすせそたちつてと';
+    document.body.append(japanese);
+  });
+  await p3.locator('#updatedChild[data-jpff]').waitFor();
+  await p3.locator('#independentHan[data-jpff]').waitFor();
+  await checkMarks(p3, 'privacy.html field mutations', [
+    ['becomesPassword', false, 'existing changes are removed when a field becomes sensitive'],
+    ['pendingPassword', false, 'a sensitive field is removed from pending page-language checks'],
+    ['revealedPassword', false, 'a field that became a password stays excluded after reveal'],
+    ['temporaryPassword', false, 'a synchronous password toggle stays excluded'],
+    ['temporaryOtp', false, 'synchronous autocomplete changes stay excluded'],
+    ['updatedDefault', true, 'ordinary textarea character-data updates are checked'],
+    ['updatedChild', true, 'ordinary textarea child-list updates are checked']
+  ]);
+  const fieldRestored = await p3.locator('#becomesPassword').evaluate((field) =>
+    field.lang === 'en' && field.style.fontFamily === '"Microsoft YaHei"'
+      && field.style.getPropertyPriority('font-family') === 'important');
+  if (!fieldRestored) failed++;
+  console.log(`${fieldRestored ? 'PASS' : 'FAIL'}  #becomesPassword        original font, priority and lang restored`);
 
   await ctx.close();
   server.close();

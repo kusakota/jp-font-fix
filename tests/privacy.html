@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>JP Font Fix privacy fixture</title>
+<style>
+  body, input, textarea { font-family: "Microsoft YaHei", sans-serif; }
+</style>
+</head>
+<body>
+  <p id="ready">あ</p>
+  <template id="contextCases">
+    <label><span id="sensitiveNeighbor">東京</span><textarea id="sensitiveDefault" autocomplete="one-time-code">あ</textarea></label>
+    <label><span id="publicNeighbor">東京</span><span>あ</span></label>
+    <p id="independentHan">東京</p>
+    <textarea id="placeholder" placeholder="あいうえおかきくけこ">山</textarea>
+  </template>
+  <template id="mutationCases">
+    <input id="becomesPassword" type="text" value="かな" lang="en" style="font-family: 'Microsoft YaHei' !important">
+    <input id="pendingPassword" type="text" value="東京">
+    <input id="revealedPassword" type="text">
+    <input id="temporaryPassword" type="text">
+    <input id="temporaryOtp" type="text">
+    <textarea id="updatedDefault">山</textarea>
+    <textarea id="updatedChild"></textarea>
+  </template>
+</body>
+</html>
