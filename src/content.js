@@ -32,7 +32,15 @@
   const PAGE_JA_MIN_KANA = 20;
   const PAGE_JA_RATIO = 0.2;
   const PENDING_LIMIT = 20000;
-  const OBSERVE_OPTS = { childList: true, subtree: true, characterData: true };
+  const OBSERVE_OPTS = {
+    childList: true, subtree: true, characterData: true,
+    attributes: true, attributeFilter: ['type', 'autocomplete'], attributeOldValue: true
+  };
+  // Input types whose typed value may be checked for kana. Other types (email, tel,
+  // url, number, ...) only have their placeholder checked.
+  const TEXT_INPUT_TYPES = new Set(['text', 'search']);
+  // autocomplete tokens of fields holding credentials, payment data or one-time codes.
+  const SENSITIVE_AUTOCOMPLETE_RE = /(?:^|\s)(?:current-password|new-password|one-time-code|cc-[a-z-]+)(?:\s|$)/i;
 
   let settings = null;
   let mode = 'off';
@@ -48,6 +56,9 @@
   let pending = new Set(); // elements with Han-only text, waiting for a page-level decision
   let targets = new Set(); // elements to fix in the current batch
   const originals = new WeakMap();
+  // Fields once seen as sensitive stay excluded, e.g. after a "show password"
+  // toggle switches type="password" to type="text".
+  const sensitiveFields = new WeakSet();
 
   // ---- helpers ---------------------------------------------------------------
 
@@ -80,11 +91,26 @@
     return /^ja\b/i.test(langOf(el));
   }
 
+  const blockTextFilter = {
+    acceptNode(node) {
+      if (node.nodeType === 3) return NodeFilter.FILTER_ACCEPT;
+      return isSensitiveField(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+    }
+  };
+
   function blockHasKana(el) {
     const block = el.closest && el.closest(BLOCK_SELECTOR);
     if (!block || block === el) return false;
-    const t = block.textContent;
-    return t.length < 5000 && KANA_RE.test(t);
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, blockTextFilter);
+    let length = 0;
+    let hasKana = false;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.nodeValue;
+      length += text.length;
+      if (length >= 5000) return false;
+      if (!hasKana) hasKana = KANA_RE.test(text);
+    }
+    return hasKana;
   }
 
   // ---- fonts -----------------------------------------------------------------
@@ -200,30 +226,68 @@
 
   function considerTextNode(node) {
     const el = node.parentElement;
-    if (!el || SKIP_TAGS.has(el.tagName)) return;
+    if (!el || SKIP_TAGS.has(el.tagName) || isField(el)) return;
     considerText(node.nodeValue, el);
   }
 
+  function isField(el) {
+    return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA';
+  }
+
+  function isSensitiveType(type) {
+    return type === 'password' || type === 'hidden';
+  }
+
+  function isSensitiveField(el) {
+    if (!isField(el)) return false;
+    if (sensitiveFields.has(el)) return true;
+    const sensitive = (el.tagName === 'INPUT' && isSensitiveType(el.type))
+      || SENSITIVE_AUTOCOMPLETE_RE.test(el.getAttribute('autocomplete') || '');
+    if (sensitive) sensitiveFields.add(el);
+    return sensitive;
+  }
+
+  function onFieldAttributeChange(record) {
+    const el = record.target;
+    if (!isField(el)) return;
+    const oldValue = record.oldValue || '';
+    // A field may have changed back before the observer received the records.
+    const wasSensitive = record.attributeName === 'type'
+      ? el.tagName === 'INPUT' && isSensitiveType(oldValue.toLowerCase())
+      : SENSITIVE_AUTOCOMPLETE_RE.test(oldValue);
+    if (wasSensitive) sensitiveFields.add(el);
+    if (!isSensitiveField(el)) return;
+    pending.delete(el);
+    targets.delete(el);
+    if (originals.has(el)) revert(el);
+  }
+
+  // The value is only tested for kana / Han characters in memory, never stored or sent.
   function considerField(el) {
-    const tag = el.tagName;
-    if (tag !== 'INPUT' && tag !== 'TEXTAREA') return;
-    const text = `${el.value || ''} ${el.placeholder || ''}`;
+    // Password, payment and one-time-code fields are never read nor modified.
+    if (isSensitiveField(el)) return;
+    const readValue = el.tagName === 'TEXTAREA' || TEXT_INPUT_TYPES.has(el.type);
+    const text = `${readValue ? el.value || '' : ''} ${el.placeholder || ''}`;
     considerText(text, el);
   }
 
-  function considerElement(el) {
+  function considerElement(el, seenFields) {
     if (el.shadowRoot && !shadowRoots.has(el.shadowRoot)) {
       const sr = el.shadowRoot;
       shadowRoots.add(sr);
       try { observer && observer.observe(sr, OBSERVE_OPTS); } catch (e) { /* ignore */ }
       work.push(sr);
     }
-    if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') considerField(el);
+    if (isField(el) && !seenFields.has(el)) {
+      seenFields.add(el);
+      considerField(el);
+    }
   }
 
   const walkerFilter = {
     acceptNode(node) {
       if (node.nodeType === 1 && SKIP_TAGS.has(node.tagName)) return NodeFilter.FILTER_REJECT;
+      if (node.parentElement && isField(node.parentElement)) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     }
   };
@@ -244,6 +308,7 @@
     scheduled = false;
     if (!active) return;
     const deadline = performance.now() + 12;
+    const seenFields = new Set();
     let steps = 0;
     while (work.length) {
       const item = work[0];
@@ -251,7 +316,7 @@
         const n = item.nextNode();
         if (!n) { work.shift(); continue; }
         if (n.nodeType === 3) considerTextNode(n);
-        else considerElement(n);
+        else considerElement(n, seenFields);
       } else {
         work.shift();
         const t = item.nodeType;
@@ -260,7 +325,7 @@
         } else if (t === 1 || t === 9 || t === 11) {
           if (t === 1) {
             if (SKIP_TAGS.has(item.tagName)) continue;
-            considerElement(item);
+            considerElement(item, seenFields);
           }
           work.unshift(document.createTreeWalker(item, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, walkerFilter));
         }
@@ -308,17 +373,35 @@
 
   function onMutations(records) {
     if (!active) return;
+    const updatedFields = new Set();
     for (const m of records) {
-      if (m.type === 'characterData') work.push(m.target);
-      else for (const n of m.addedNodes) work.push(n);
+      if (m.type === 'attributes') {
+        onFieldAttributeChange(m);
+        continue;
+      }
+      const parent = m.type === 'characterData' ? m.target.parentElement : m.target;
+      // A textarea's child text is its default value. Revisit the field as a whole.
+      const field = parent?.closest?.('input,textarea');
+      if (field) {
+        if (field.tagName === 'TEXTAREA') updatedFields.add(field);
+      } else if (m.type === 'characterData') {
+        work.push(m.target);
+      } else {
+        for (const n of m.addedNodes) work.push(n);
+      }
     }
-    schedule();
+    for (const field of updatedFields) work.push(field);
+    if (work.length) schedule();
   }
 
   function onInput(e) {
     if (!active) return;
     const el = e.composedPath ? e.composedPath()[0] : e.target;
-    if (!el || !el.tagName || el.hasAttribute(MARK)) return;
+    if (!el || !isField(el)) return;
+    // A synchronous input event can arrive before the attribute observer callback.
+    const records = observer.takeRecords();
+    if (records.length) onMutations(records);
+    if (el.hasAttribute(MARK)) return;
     considerField(el);
     flush();
   }
